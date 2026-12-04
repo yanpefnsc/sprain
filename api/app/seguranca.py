@@ -18,22 +18,27 @@ def validar_configuracao_producao() -> None:
     if not is_production():
         return
     db_pass = os.getenv("DB_PASSWORD", settings.DB_PASSWORD)
-    webhook_key = os.getenv("WEBHOOK_SECRET_KEY", "").strip()
-    tenant_keys = os.getenv("TENANT_API_KEYS", "").strip()
+    webhook_key = os.getenv("WEBHOOK_SECRET_KEY", settings.WEBHOOK_SECRET_KEY).strip()
+    tenant_keys = os.getenv("TENANT_API_KEYS", settings.TENANT_API_KEYS).strip()
     if db_pass in ("", "enchentes", "postgres", "CHANGE_ME_GENERATE_32_CHAR_SECRET"):
         raise RuntimeError("Configuracao insegura: DB_PASSWORD invalida para producao.")
     if webhook_key in ("", "XXX", "CHANGE_ME_FERNET_BASE64_32_BYTE_KEY"):
         raise RuntimeError("Configuracao insegura: WEBHOOK_SECRET_KEY ausente ou invalida em producao.")
     if not tenant_keys:
         raise RuntimeError("Configuracao insegura: TENANT_API_KEYS obrigatorio em producao.")
-    if not settings.chaves_validas:
+    chaves_api = settings.chaves_validas
+    if not chaves_api:
         raise RuntimeError("Configuracao insegura: API_KEYS obrigatorio em producao.")
-    for k in DEMO_KEYS:
-        if k in tenant_keys:
-            raise RuntimeError("Configuracao insegura: chaves de demonstracao proibidas em producao.")
+    chaves_tenant_configuradas = {
+        entrada.strip().split(":")[0].strip()
+        for entrada in tenant_keys.split(";")
+        if ":" in entrada
+    }
+    if any(k in chaves_tenant_configuradas or k in chaves_api for k in DEMO_KEYS):
+        raise RuntimeError("Configuracao insegura: chaves de demonstracao proibidas em producao.")
 
 def carregar_chaves_tenants() -> dict:
-    env_keys = os.getenv("TENANT_API_KEYS", "").strip()
+    env_keys = os.getenv("TENANT_API_KEYS", settings.TENANT_API_KEYS).strip()
     if env_keys:
         banco = {}
         for entrada in env_keys.split(";"):

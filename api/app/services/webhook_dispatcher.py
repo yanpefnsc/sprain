@@ -1,9 +1,9 @@
 import asyncio
-import base64
 import hashlib
 import hmac
 import http.client
 import json
+import logging
 import os
 import time
 from pathlib import Path
@@ -12,17 +12,28 @@ from typing import Any, Dict
 from cryptography.fernet import Fernet, InvalidToken
 
 from app import database
+from app.config import settings
 from app.url_segura import URLBloqueada, post_seguro
 
+logger = logging.getLogger("sprain.webhook")
 ARQUIVO_SCHEMA = Path(__file__).resolve().parents[3] / "db" / "ci" / "02_webhooks_tenant.sql"
+_EPHEMERAL_DEV_KEY: bytes | None = None
 
 
 def _fernet() -> Fernet:
-    chave = os.getenv("WEBHOOK_SECRET_KEY", "").strip()
+    global _EPHEMERAL_DEV_KEY
+    chave = os.getenv("WEBHOOK_SECRET_KEY", settings.WEBHOOK_SECRET_KEY).strip()
     if chave:
-        return Fernet(chave.encode("utf-8"))
-    derivada = hashlib.sha256(b"sprain-dev-webhook-key").digest()
-    return Fernet(base64.urlsafe_b64encode(derivada))
+        try:
+            return Fernet(chave.encode("utf-8"))
+        except (ValueError, TypeError) as exc:
+            raise RuntimeError("WEBHOOK_SECRET_KEY invalida: informe uma chave Fernet base64 de 32 bytes.") from exc
+    if settings.ambiente_atual == "production":
+        raise RuntimeError("WEBHOOK_SECRET_KEY obrigatoria em producao.")
+    if _EPHEMERAL_DEV_KEY is None:
+        logger.warning("WEBHOOK_SECRET_KEY nao definida; usando chave efemera apenas para este processo.")
+        _EPHEMERAL_DEV_KEY = Fernet.generate_key()
+    return Fernet(_EPHEMERAL_DEV_KEY)
 
 
 class WebhookDispatcher:

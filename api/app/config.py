@@ -1,5 +1,6 @@
 import os
 from typing import Literal
+from urllib.parse import quote_plus
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,6 +16,8 @@ class Settings(BaseSettings):
     DB_POOL_MAX_SIZE: int = 20
 
     API_KEYS: str = ""
+    TENANT_API_KEYS: str = ""
+    WEBHOOK_SECRET_KEY: str = ""
     CORS_ORIGINS: str = ""
     MANUTENCAO_INICIO: str = ""
     MANUTENCAO_FIM: str = ""
@@ -45,7 +48,9 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        return f"postgresql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+        user = quote_plus(self.DB_USER)
+        password = quote_plus(self.DB_PASSWORD)
+        return f"postgresql://{user}:{password}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

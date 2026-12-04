@@ -88,8 +88,8 @@ em disco, não prevê crescimento e não estabelece um limite de alerta.
 Exemplo exclusivo do banco sintético e2e, com Docker no PATH:
 
 ```sh
-python scripts/postgres_backup.py backup --container sprain-e2e-db-1 --database sprain_demo_e2e --user sprain_test --output-dir ../backups-privados
-python scripts/postgres_backup.py verify-latest --database sprain_demo_e2e --output-dir ../backups-privados --max-age-hours 24
+python scripts/postgres_backup.py backup --container sprain-e2e-db-1 --database sprain_demo --user sprain_test --output-dir ../backups-privados
+python scripts/postgres_backup.py verify-latest --database sprain_demo --output-dir ../backups-privados --max-age-hours 24
 python scripts/postgres_backup.py restore --container sprain-e2e-db-1 --user sprain_test --new-database sprain_restore_ensaio --backup ../backups-privados/ARQUIVO.dump
 ```
 

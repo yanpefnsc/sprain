@@ -3,7 +3,7 @@
 O script `scripts/postgres_backup.py` usa `pg_dump` e `pg_restore` dentro de um
 contêiner PostgreSQL existente. Ele grava o arquivo em formato customizado e um
 manifesto com tamanho e SHA-256. Não requer porta do banco exposta nem coloca
-senha na linha de comando. Requer Python 3.9+ e Docker funcionando.
+senha na linha de comando. Requer Python 3.11+ e Docker funcionando.
 
 Antes de usá-lo, confirme o nome do contêiner, do banco e do usuário com quem
 administra **esse ambiente**. Os exemplos abaixo são para um ambiente de teste;

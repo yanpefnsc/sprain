@@ -47,20 +47,28 @@ from app.routers import (
     health
 )
 
+logger = logging.getLogger("sprain.scheduler")
+SYNC_CLIMA_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "sincronizar_clima_corredor.py"
+
+
 async def agendador_telemetria_corredor():
     while True:
         try:
             await asyncio.sleep(1800)
+            if not SYNC_CLIMA_SCRIPT.exists():
+                continue
             proc = await asyncio.create_subprocess_exec(
-                sys.executable, "/app/scripts/sincronizar_clima_corredor.py",
+                sys.executable, str(SYNC_CLIMA_SCRIPT),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
             )
-            await proc.communicate()
+            _, stderr = await proc.communicate()
+            if proc.returncode != 0:
+                logger.warning("Sincronizacao de clima encerrou com codigo %s: %s", proc.returncode, stderr.decode(errors="replace")[:300])
         except asyncio.CancelledError:
             break
         except Exception:
-            pass
+            logger.exception("Falha inesperada no agendador de telemetria do corredor.")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

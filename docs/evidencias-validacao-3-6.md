@@ -43,7 +43,7 @@ Repetição por outra pessoa em máquina independente ainda não foi realizada.
 
 Backup `pg_dump --format=custom`, manifesto SHA-256 e listagem `pg_restore`
 verificados pelo script existente. Restore final em banco novo
-`sprain_restore_36_final`, preservando `sprain_demo_e2e`.
+`sprain_restore_36_final`, preservando `sprain_demo`.
 
 Comparação após o ensaio: **105 operações, 8 usuários e 2.982 trechos** em
 ambos os bancos. Extensões conferidas: PostGIS 3.5.2 e pgRouting 3.7.3.

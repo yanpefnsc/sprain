@@ -1,6 +1,6 @@
 # Demonstração isolada (3.4)
 
-Execute na raiz, com Python 3.9+ e Docker Desktop/Compose:
+Execute na raiz, com Python 3.11+ e Docker Desktop/Compose:
 
 ```text
 python scripts/iniciar_demo_caminhoes.py

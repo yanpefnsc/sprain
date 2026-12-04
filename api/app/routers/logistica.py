@@ -4,6 +4,7 @@ import asyncio
 import io
 import csv
 import json
+import logging
 import uuid
 import asyncpg
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ from app.schemas_infraestrutura import VeiculoDimensoes
 from app.url_segura import is_safe_url, post_seguro
 from app.services.validacao_clima import validar_precipitacao_cenario, precipitacao_para_csv
 
+logger = logging.getLogger("sprain.logistica")
 router = APIRouter(prefix="/api/v1/logistica", tags=["Logistica B2B"])
 
 async def aplicar_rate_limit(request: Request, claims: dict = Depends(get_current_user_claims)):
@@ -307,8 +309,10 @@ async def obter_explicacao_decisao(id_operacao: str, tenant_id: str = Depends(re
         if pontos_bloqueio else "Operacao em trechos normais sem restricoes severas de alagamento."
     )
 
-    contexto=await ContextoViagens.carregar(conn,tenant_id,id_operacao)
-    original=contexto.original(contexto.ops[0])
+    contexto = await ContextoViagens.carregar(conn, tenant_id, id_operacao)
+    if not contexto.ops:
+        raise HTTPException(status_code=404, detail="Operacao nao encontrada.")
+    original = contexto.original(contexto.ops[0])
     snapshot=objeto(rec['analise_infraestrutura']) if rec else {}
     infraestrutura={'original':original['infraestrutura'],
         'alternativa':snapshot.get('alternativa',{}).get('infraestrutura') if snapshot.get('alternativa') else None,
@@ -528,11 +532,12 @@ async def importar_manifesto(
             conn=conn
         )
         return resultado
-    except Exception:
+    except Exception as exc:
+        logger.exception("Erro ao processar gravacao do manifesto CSV para tenant=%s.", tenant_id)
         raise HTTPException(
             status_code=500,
             detail="Erro ao processar gravacao do manifesto. Nenhuma operacao foi importada."
-        )
+        ) from exc
 
 @router.post("/alertas/disparar-webhook", dependencies=[Depends(require_role(["ADMIN", "OPERATOR"]))])
 async def disparar_alerta_webhook(dados: WebhookAlertaRequest, conn: asyncpg.Connection = Depends(get_connection), tenant_autenticado: str = Depends(resolve_tenant)):
@@ -588,6 +593,7 @@ async def disparar_alerta_webhook(dados: WebhookAlertaRequest, conn: asyncpg.Con
         )
         status_envio = "ENVIADO"
     except Exception:
+        logger.warning("Falha ao enviar alerta operacional via webhook para %s.", dados.webhook_url, exc_info=True)
         status_envio = "FALHA_ENVIO"
         status_code = 502
 
@@ -1229,8 +1235,16 @@ async def registrar_decisao_gestor(id_operacao: str, payload: DecisaoGestorReque
             tenant_id TEXT NOT NULL,
             decisao TEXT NOT NULL,
             motivo_gestor TEXT NOT NULL,
+            consulta_id UUID,
+            perfil_registro TEXT,
+            snapshot JSONB,
+            usuario_id UUID,
             registrado_em TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS consulta_id UUID;
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS perfil_registro TEXT;
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS snapshot JSONB;
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS usuario_id UUID;
     """)
     row = await conn.fetchrow("""
         INSERT INTO decisoes_gestor_operacao (id_operacao, tenant_id, decisao, motivo_gestor, consulta_id, perfil_registro, snapshot,usuario_id)
@@ -1257,8 +1271,16 @@ async def listar_decisoes_gestor(id_operacao: str, tenant_id: str = Depends(reso
             tenant_id TEXT NOT NULL,
             decisao TEXT NOT NULL,
             motivo_gestor TEXT NOT NULL,
+            consulta_id UUID,
+            perfil_registro TEXT,
+            snapshot JSONB,
+            usuario_id UUID,
             registrado_em TIMESTAMPTZ DEFAULT NOW()
         );
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS consulta_id UUID;
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS perfil_registro TEXT;
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS snapshot JSONB;
+        ALTER TABLE decisoes_gestor_operacao ADD COLUMN IF NOT EXISTS usuario_id UUID;
     """)
     rows = await conn.fetch("""
         SELECT id_decisao, id_operacao, tenant_id, decisao, motivo_gestor, registrado_em, consulta_id, perfil_registro,usuario_id

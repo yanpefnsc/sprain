@@ -117,7 +117,7 @@ python scripts/iniciar_demo_caminhoes.py
 O inicializador cria schema somente em banco vazio, aplica migracoes adicionais
 e carrega a demonstracao via API em ambiente de desenvolvimento. Preserva bases
 existentes e nao reativa referencias desativadas. O bootstrap recusa producao.
-Site: http://localhost:8000/static/b2b.html. Contrato: http://localhost:8000/docs.
+Site: http://127.0.0.1:18000/static/b2b.html. Contrato: http://127.0.0.1:18000/docs.
 
 Testes de integracao usam banco PostgreSQL/PostGIS. A fixture sintetica de ponte,
 tarifa e caminhao e revertida no final. A suite anterior tambem foi executada,

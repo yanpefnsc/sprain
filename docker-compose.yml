@@ -4,15 +4,15 @@
     container_name: sprain_db
     restart: always
     environment:
-      POSTGRES_DB: enchentes
-      POSTGRES_USER: enchentes
-      POSTGRES_PASSWORD: enchentes
+      POSTGRES_DB: ${DB_NAME:-enchentes}
+      POSTGRES_USER: ${DB_USER:-enchentes}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-enchentes}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U enchentes -d enchentes"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-enchentes} -d $${POSTGRES_DB:-enchentes}"]
       interval: 3s
       timeout: 3s
       retries: 5
@@ -25,17 +25,19 @@
     container_name: sprain_api
     restart: always
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       DB_HOST: db
       DB_PORT: "5432"
-      DB_USER: enchentes
-      DB_PASSWORD: enchentes
-      DB_NAME: enchentes
-      API_KEYS: ${API_KEYS}
+      DB_USER: ${DB_USER:-enchentes}
+      DB_PASSWORD: ${DB_PASSWORD:-enchentes}
+      DB_NAME: ${DB_NAME:-enchentes}
+      API_KEYS: ${API_KEYS:-}
       TENANT_API_KEYS: ${TENANT_API_KEYS:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       MANUTENCAO_INICIO: ${MANUTENCAO_INICIO:-}
       MANUTENCAO_FIM: ${MANUTENCAO_FIM:-}
       MANUTENCAO_AVISO: ${MANUTENCAO_AVISO:-}
-      WEBHOOK_SECRET_KEY: Wks6HRPLe-Ypf513abN4jB2uL3ZAj5hcTIs0r7PmWMI=
+      WEBHOOK_SECRET_KEY: ${WEBHOOK_SECRET_KEY:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
