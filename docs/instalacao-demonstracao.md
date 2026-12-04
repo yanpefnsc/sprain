@@ -1,6 +1,6 @@
 # Instalação local e demonstração isolada
 
-Pré-requisitos: Git e Docker Desktop/Engine com Compose. Python 3.9+ executa a sonda opcional. Node/npm são necessários apenas para testes de interface. Execute na raiz do repositório.
+Pré-requisitos: Git e Docker Desktop/Engine com Compose. Python 3.11+ executa a sonda opcional. Node/npm são necessários apenas para testes de interface. Execute na raiz do repositório.
 
 ```text
 docker compose -f compose.demo.yml up -d --build

@@ -42,6 +42,7 @@ services:
       DB_NAME: ${DB_NAME:?defina DB_NAME no .env.prod}
       API_KEYS: ${API_KEYS:?defina API_KEYS no .env.prod}
       TENANT_API_KEYS: ${TENANT_API_KEYS:?defina TENANT_API_KEYS no .env.prod}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       MANUTENCAO_INICIO: ${MANUTENCAO_INICIO:-}
       MANUTENCAO_FIM: ${MANUTENCAO_FIM:-}
       MANUTENCAO_AVISO: ${MANUTENCAO_AVISO:-}

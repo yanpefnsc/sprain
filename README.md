@@ -1,99 +1,122 @@
-# SPRain • Inteligência Climática e Resiliência para Operações Logísticas
+# SPRain • Inteligência Climática e Resiliência Logística
 
-Plataforma corporativa B2B que ajuda transportadoras a identificar riscos climáticos em seus corredores rodoviários e urbanos, avaliar rotas alternativas sobre malha PostGIS/pgRouting e documentar o impacto operacional de eventos de chuva e alagamento.
-
----
-
-## Posicionamento Operacional e Escopo Validado
-
-- **Apoio à Decisão Logística (`/static/b2b.html`):** Identificação de trechos vulneráveis (IVI), plotagem de rota alternativa recomendada, cálculo transparente de custo de desvio e registro auditável da decisão do gestor.
-- **Corredor Regional e Urbano:** 245,0 km mapeados no eixo Araraquara ↔ São Paulo (SP-310 / SP-330 / SP-348) com praças de pedágio por categoria e malha urbana indexada na Zona Leste de São Paulo (2.978 trechos).
-- **Governança Multi-Tenant e Segurança:** Segregação por `tenant_id` em banco, relatórios e cache; controle de acesso RBAC (`ADMIN`, `OPERATOR`, `VIEWER`); proteção SSRF e webhooks assinados via HMAC-SHA256.
-- **Homologação:** a suíte automatizada roda no CI. O relatório de 56 testes é
-  um registro histórico; veja o [diagnóstico técnico atual](docs/diagnostico-pessoa2.md).
+**Plataforma B2B colaborativa para avaliação de risco pluviométrico, restrições físicas de veículos pesados e roteamento alternativo em malha viária PostGIS/pgRouting.**
 
 ---
 
-## Como Executar
+## O que é e qual problema resolve
 
-Para começar em **demonstração local isolada**, com o esquema e a base de testes:
+Eventos de chuva severa e alagamentos causam interdições, atrasos e desvios não planejados em corredores rodoviários e urbanos. O **SPRain** integra telemetria meteorológica, dados de vulnerabilidade viária (IVI), restrições físicas de caminhões (altura, largura, comprimento, peso e eixos) e tarifas de pedágio para apoiar gestores logísticos na decisão entre manter a rota planejada ou acionar um desvio seguro, registrando trilha auditável por empresa (`tenant_id`).
+
+### Quem se beneficia
+
+- **Transportadoras e operadores logísticos:** simulação de impacto por cenário de chuva, importação em lote via manifesto CSV, cálculo comparativo de custo de desvio e registro formal de decisão.
+- **Gestores de frota e despacho:** painel web operacional (`/static/b2b.html`) com alertas ativos, inspeção de restrições de pontes/viadutos e exportação de contingência (CSV/PDF).
+- **Times de engenharia e integração (TMS/ERP):** API REST em FastAPI documentada via OpenAPI/Swagger (`/docs`), com webhooks assinados via HMAC-SHA256 e proteção anti-SSRF.
+
+---
+
+## Arquitetura e Stack Tecnológica
+
+```mermaid
+flowchart LR
+    UI["Painel Web B2B<br/>(HTML/CSS/JS + MapLibre)"] -->|HTTP + X-API-Key| API["API FastAPI<br/>(Routers, RBAC, Rate Limit)"]
+    API --> RE["RoutingEngine<br/>(pgRouting pgr_dijkstra)"]
+    API --> EE["EconomicEngine &<br/>ViagemCaminhao"]
+    API --> WD["WebhookDispatcher<br/>(HMAC-SHA256 + Anti-SSRF)"]
+    WK["Workers de Coleta<br/>(Open-Meteo, CGE, ANP, ARTESP)"] --> DB[("PostgreSQL 16 +<br/>PostGIS + pgRouting")]
+    RE --> DB
+    EE --> DB
+```
+
+| Camada | Tecnologias comprovadas no código |
+| --- | --- |
+| **Backend & API** | Python 3.11+, FastAPI, Pydantic v2, `pydantic-settings`, Uvicorn, `asyncpg` |
+| **Banco & Geoprocessamento** | PostgreSQL, PostGIS (`ST_DWithin`, `ST_Transform`, `ST_AsGeoJSON`), pgRouting (`pgr_dijkstra`, `pgr_dijkstraCost`) |
+| **Segurança & Governança** | RBAC (`ADMIN`, `OPERATOR`, `VIEWER`), isolamento multi-tenant, cabeçalhos OWASP, Fernet (`cryptography`), validação de URL anti-SSRF |
+| **Frontend Operacional** | HTML/CSS/JavaScript modular (`api/static/`) e painel interativo em `/static/b2b.html` |
+| **Infraestrutura & Qualidade** | Docker, Docker Compose (`compose.demo.yml`, `compose.homolog.yml`, `compose.e2e.yml`), pytest, Playwright, GitHub Actions |
+
+---
+
+## Funcionalidades Implementadas
+
+- **Motor de roteamento resiliente (`RoutingEngine`):** cálculo de rota padrão e alternativa segura considerando vulnerabilidade viária (IVI), restrições de pontes/viadutos, limites geométricos da malha e alertas operacionais confirmados ou incertos.
+- **Corredor regional e malha urbana:** referência intermunicipal no eixo Araraquara ↔ São Paulo (SP-310 / SP-330 / SP-348, com tarifas conferidas por categoria de eixos e dossiê de backtest ARTESP) e malha urbana indexada na Zona Leste de São Paulo.
+- **Gestão operacional B2B:** CRUD de veículos com dimensões e custos operacionais, importação de manifesto CSV com validação de esquema e proteção contra formula injection, planejamento D-1, painel de central de frota e registro auditável de decisões do gestor.
+- **Coleta meteorológica e dados públicos:** ingestão e workers para Open-Meteo, boletins CGE/SAISP, preços semanais de combustível (ANP) e restrições rodoviárias (DER/ARTESP).
+- **Multi-tenancy, planos e observabilidade:** segregação por `tenant_id`, cotas transacionais por plano, métricas de latência/erro por endpoint e empresa, e rate limiting por tenant.
+
+---
+
+## Autoria Colaborativa e Contribuições
+
+O SPRain é um projeto **colaborativo** desenvolvido por três colaboradores (evidenciado no histórico Git do repositório):
+
+- **[Leonardo Damaceno (`yanpefnsc` / `yanpe`)](https://github.com/yanpefnsc)** — Arquitetura central do backend FastAPI (`api/app/`), modelagem e migrações SQL/PostGIS/pgRouting (`db/ci/`), motor de roteamento e integração de telemetria de chuva (`scripts/worker_chuva.py`, `scripts/coletar_chuva_cge.py`), redundância meteorológica multicamadas, integração de tarifas ARTESP e dossiê de backtest, importação de manifesto CSV, webhooks ativos com HMAC/Fernet, Docker Compose e pipeline de CI.
+- **[Hyak00](https://github.com/Hyak00)** — Observabilidade operacional e métricas por empresa/endpoint, cotas transacionais e gestão de planos, ambiente isolado de homologação (`compose.homolog.yml`), sincronização de dados públicos (`scripts/sincronizar_dados_publicos.py`), backup/restauração PostGIS (`scripts/postgres_backup.py`), auditoria de cobertura do piloto e testes de carga.
+- **[SrPoggers (`YoshiroD`)](https://github.com/YoshiroD)** — Interface web operacional (`api/static/`), fluxo guiado do painel, onboarding, comparação de custos e resultados de viagem, integração de restrições oficiais do DER e tarifas conferidas (`scripts/aplicar_restricoes_der.py`), além dos testes de interface/DOM e Playwright E2E.
+
+---
+
+## Como Executar Localmente (Demonstração Isolada)
+
+Pré-requisitos: **Git**, **Docker** com **Compose v2**, **Python 3.11+** (para scripts locais) e **Node.js 22+** (opcional, para testes de interface).
+
+1. Suba o ambiente de demonstração isolado (banco, volume e rede dedicados, sem afetar bases operacionais):
 
 ```bash
-docker compose -f compose.demo.yml up -d --build
+docker compose -f compose.demo.yml up -d --build --wait
 python scripts/preparar_demonstracao.py
 python scripts/verificar_portal.py
 ```
 
-Abra http://127.0.0.1:18000/static/b2b.html e use os acessos rápidos de
-demonstração. A **Central de trabalho** reúne relatórios PDF/CSV, qualidade,
-prévia/importação de operações e orientações. Dados do CI são exemplos, não
-evidências históricas ou viagens reais. Esse Compose usa banco, volume e rede
-próprios; não reaproveita o banco operacional e não configura produção.
+2. Acesse a demonstração e a documentação interativa:
+   - **Painel Web B2B:** `http://127.0.0.1:18000/static/b2b.html` (utilize os botões de acesso rápido de demonstração da aba **Demonstração**)
+   - **Documentação OpenAPI (Swagger):** `http://127.0.0.1:18000/docs`
 
-A aba Demonstração separa uma referência oficial pesquisada da ARTESP de um
-exercício sintético de bloqueio e desvio. Fonte, limites e roteiro estão em
-[Demonstração isolada](docs/demonstracao-isolada.md).
-
-Para gestão de usuários, premissas financeiras, recuperação assistida de acesso e
-exportação privada, veja [Administração na interface](docs/administracao-interface.md).
-As funções administrativas exigem ADMIN com acesso individual.
-
-ADMIN também pode consultar fontes, falhas de importação, serviços e métricas
-na central: [Painel operacional interno](docs/painel-operacional-interno.md).
-
-Os formatos PDF/CSV/HTML e os critérios de custos, fontes e fotografias históricas
-estão descritos em [Relatórios na interface](docs/relatorios-painel.md).
-
-Pré-requisitos: Git, Docker com Compose v2 e Python 3.11+ para as ferramentas
-locais; Node.js 22+ para testes de interface. O runtime da API usa Python 3.11.
-Instruções completas, limitações e dependências estão no
-[guia da central](docs/central-operacional.md) e no
-[roteiro de instalação e demonstração](docs/instalacao-demonstracao.md).
-
-O comando abaixo mantém o ambiente operacional existente. Ele exige que a base
-e as variáveis de ambiente tenham sido provisionadas; não substitui o bootstrap
-isolado acima:
-
-```bash
-docker compose up --build -d
-```
-
-Execute a suíte de testes somente em um banco isolado, como no CI: alguns
-testes podem modificar dados. Para criar e verificar um backup do PostGIS,
-consulte o [guia de backup e restauração](docs/backup-restauracao-postgis.md).
+> Para o ambiente operacional padrão (`docker compose up --build -d`), provisione previamente as variáveis em `.env` com base em [`.env.example`](.env.example). Nunca utilize chaves de demonstração em `ENVIRONMENT=production`.
 
 ---
 
-## Endpoints Principais B2B
+## Como Executar os Testes
 
-- `GET /api/v1/health/readiness` — Verificação de prontidão e latência da malha PostGIS.
-- `POST /api/v1/logistica/simular-impacto` — Simulação parametrizada de impacto pluviométrico nas operações do tenant.
-- `GET /api/v1/logistica/operacoes/{id_operacao}/explicacao` — Auditoria detalhada com geometria GeoJSON da alternativa e limitações operacionais.
-- `POST /api/v1/logistica/operacoes/{id_operacao}/decisao` — Registro formal da decisão do gestor operacional.
-- `GET /api/v1/rotas/intermunicipal` — Referência geográfica e financeira do corredor SP-310 / SP-348, com cobertura e limitações explícitas.
-- `GET /api/v1/logistica/exportar-contingencia/csv` — Exportação tabular de contingência para TMS/ERP.
+### Testes unitários e de contrato (sem banco em execução)
 
-## Caminhoes e infraestrutura na torre existente
+```bash
+pip install -r requirements-dev.txt
+python -m pytest api/tests/test_prod_config.py api/tests/test_webhook_envio.py api/tests/test_regressions_unit.py -v
+```
 
-Consulte [o guia de integracao](docs/integracao-caminhoes.md) para medidas, custos, pedagios, pontes, dados de referencia e execucao da demonstracao. Login, abas, filtros, despacho e auditoria existentes foram preservados.
+### Suíte completa isolada (API + PostGIS + DOM + E2E)
 
-O [complemento de dados e custos automaticos](docs/integracao-dados-viagem.md) descreve consumo de referencia, preco semanal ANP, fontes no mapa, tarifas conferidas e limites de cobertura.
+A suíte completa (conforme [`.github/workflows/sprain_ci.yml`](.github/workflows/sprain_ci.yml)) requer um PostgreSQL/PostGIS descartável inicializado com os scripts de `db/ci/*.sql`:
 
-## Testes e operação
+```bash
+docker compose -f compose.e2e.yml up -d --build --wait
+docker compose -f compose.e2e.yml exec -T api python /app/scripts/seed_testes_painel.py
+npm test
+npm run test:e2e
+```
 
-O [guia de experiência do operador](docs/experiencia-operador.md) descreve o
-menu, a comparação de custos/espera e o onboarding guiado com medição persistente
-do primeiro resultado útil. Essas melhorias usam o painel e os motores existentes.
+> **Aviso:** não execute a suíte completa contra um banco operacional em uso, pois testes de integração criam e alteram registros de teste.
 
-- [Instalação e suítes API, DOM e Chromium](docs/testes-e-instalacao.md).
-- [Contratos do painel e Swagger](docs/api-painel.md): `/docs` e `/openapi.json`.
-- [Onboarding técnico de um cliente](docs/onboarding-tecnico-cliente.md).
-- [Arquitetura, fontes e frequência efetiva](docs/arquitetura-e-fontes.md).
-- [Runbook de deploy, rollback, backup e incidentes](docs/runbook-operacao.md).
-- [Evidências e limites da validação](docs/evidencias-validacao-3-6.md).
-- [Quadro de seis áreas e modelo de issue](docs/quadro-github.md).
+---
 
-O Docker instala versões Python fixadas em `requirements.lock.txt`. O CI
-executa testes de API e interface em ambientes isolados; o navegador usa backend
-real e banco reservado. Testes automatizados não comprovam condições atuais de
-estrada, economia realizada ou homologação de produção.
+## Limitações Atuais
+
+- **Não homologado para produção:** conforme registrado em [`docs/runbook-operacao.md`](docs/runbook-operacao.md) e [`docs/diagnostico-pessoa2.md`](docs/diagnostico-pessoa2.md), pendências de aceite operacional (RPO/RTO, validação externa em máquina independente e rotação gerenciada de segredos) ainda precisam ser concluídas antes de uso produtivo.
+- **Dados de demonstração e cobertura geográfica parcial:** dados do CI e do modo demo são sintéticos ou referências históricas específicas; a malha urbana cobre principalmente a Zona Leste de São Paulo e o corredor regional cobre o eixo Araraquara ↔ São Paulo.
+- **Estimativas financeiras e meteorológicas:** custos de desvio dependem das premissas informadas e tarifas conferidas disponíveis; leituras climáticas em pontos de referência não substituem validação em campo das condições da pista.
+
+---
+
+## Documentação Complementar
+
+- [Instalação e demonstração isolada](docs/instalacao-demonstracao.md) · [Demonstração comercial (3.4)](docs/demonstracao-isolada.md)
+- [Instalação e suítes API, DOM e Chromium](docs/testes-e-instalacao.md)
+- [Contratos do painel e Swagger](docs/api-painel.md) · [Diagnóstico técnico](docs/diagnostico-pessoa2.md)
+- [Arquitetura, fontes e frequência efetiva](docs/arquitetura-e-fontes.md)
+- [Backup e restauração PostGIS](docs/backup-restauracao-postgis.md) · [Runbook de operação](docs/runbook-operacao.md)
+- [Administração na interface](docs/administracao-interface.md) · [Painel operacional interno](docs/painel-operacional-interno.md)
+- [Guia de caminhões e infraestrutura](docs/integracao-caminhoes.md) · [Dados e custos automáticos](docs/integracao-dados-viagem.md)

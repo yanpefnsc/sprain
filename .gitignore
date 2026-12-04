@@ -15,8 +15,6 @@ diagnostico_projeto.txt
 
 !db/ci/*.sql
 
-cache/
-
 !scripts/migracao_pedagios.sql
 
 .env.*
@@ -35,3 +33,4 @@ backup_*/
 auditoria_*.txt
 diagnostico_*.txt
 resumo_*.txt
+relatorio_piloto_*.json

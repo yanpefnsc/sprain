@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from app.schemas import ParametrosFinanceiros
 from app.services.infraestrutura_viaria import SELECT_PONTOS, LIMITES, avaliar_ponto, resumir_rota
 from app.services.routing_engine import RoutingEngine
-from app.services.hydro_engine import HydroEngine
 from app.services.estruturas_viarias import complementar_estruturas
 from app.services.custo_combustivel import custo_quilometrico, referencia_diesel, completar_custos
 
@@ -133,17 +132,7 @@ class ContextoViagens:
     async def analisar(self, op, chuva, premissas=None, forcar=False):
         original = self.original(op)
         ts = self.trechos.get(op['id_operacao'], [])
-        if float(chuva or 0) <= 0.0:
-            engine = HydroEngine(self.conn)
-            chuva_trechos = []
-            for t in ts:
-                id_t = t.get('id_trecho')
-                if id_t:
-                    props = await engine.get_bacia_trecho_proportions(id_t)
-                    if props:
-                        chuva_trechos.append(engine.calculate_effective_rainfall(props, {}))
-            if chuva_trechos:
-                chuva = max(chuva_trechos)
+        chuva = max(0.0, float(chuva or 0.0))
         fator = min(1.0,chuva/100)
         criticos = sum(float(t['ivi_score'] or 0)*(0.6+0.6*fator)>=80 for t in ts)
         risco = sum(60<=float(t['ivi_score'] or 0)*(0.6+0.6*fator)<80 for t in ts)

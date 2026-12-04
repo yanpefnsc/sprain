@@ -1,9 +1,12 @@
+import re
 import time
 import json
 import asyncpg
 from typing import Dict, Any, Optional, Tuple
 from types import SimpleNamespace
 from app.services.infraestrutura_viaria import SELECT_PONTOS, avaliar_ponto, resumir_rota, LIMITES
+
+_TENANT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 class RoutingEngine:
     _cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
@@ -48,7 +51,13 @@ class RoutingEngine:
         vehicle_dimensions: Optional[dict] = None,
         infra_context: Optional[dict] = None,
     ) -> Optional[Dict[str, Any]]:
-        pontos = infra_context.get("pontos", await conn.fetch(SELECT_PONTOS, tenant_id)) if infra_context else await conn.fetch(SELECT_PONTOS, tenant_id)
+        if not _TENANT_ID_RE.match(tenant_id):
+            raise ValueError("tenant_id invalido para consulta de roteamento.")
+
+        if infra_context is not None and "pontos" in infra_context:
+            pontos = infra_context["pontos"]
+        else:
+            pontos = await conn.fetch(SELECT_PONTOS, tenant_id)
         if vehicle_dimensions:
             tipo_veiculo = "CARRETA_5_EIXOS" if vehicle_dimensions["eixos"] >= 5 else ("TRUCK_3_EIXOS" if vehicle_dimensions["eixos"]>=3 else "VUC")
         veiculo = SimpleNamespace(**vehicle_dimensions) if vehicle_dimensions else None
@@ -57,7 +66,10 @@ class RoutingEngine:
             veiculo is None or avaliar_ponto(p, veiculo)["status"] == "BLOQUEADO"
         )]
         
-        limites_malha = infra_context.get("limites", await conn.fetch("SELECT t.id_trecho,t.limites_malha FROM trechos_osm t WHERE (t.tenant_malha IS NULL OR t.tenant_malha=$1) AND t.limites_malha IS NOT NULL AND t.limites_malha<>'{}'::jsonb AND (t.importacao_malha_id IS NULL OR EXISTS(SELECT 1 FROM malha_importacoes m WHERE m.id=t.importacao_malha_id AND m.ativo))", tenant_id)) if infra_context else await conn.fetch("SELECT t.id_trecho,t.limites_malha FROM trechos_osm t WHERE (t.tenant_malha IS NULL OR t.tenant_malha=$1) AND t.limites_malha IS NOT NULL AND t.limites_malha<>'{}'::jsonb AND (t.importacao_malha_id IS NULL OR EXISTS(SELECT 1 FROM malha_importacoes m WHERE m.id=t.importacao_malha_id AND m.ativo))", tenant_id)
+        if infra_context is not None and "limites" in infra_context:
+            limites_malha = infra_context["limites"]
+        else:
+            limites_malha = await conn.fetch("SELECT t.id_trecho,t.limites_malha FROM trechos_osm t WHERE (t.tenant_malha IS NULL OR t.tenant_malha=$1) AND t.limites_malha IS NOT NULL AND t.limites_malha<>'{}'::jsonb AND (t.importacao_malha_id IS NULL OR EXISTS(SELECT 1 FROM malha_importacoes m WHERE m.id=t.importacao_malha_id AND m.ativo))", tenant_id)
         
         for trecho in limites_malha:
             limites = json.loads(trecho["limites_malha"])

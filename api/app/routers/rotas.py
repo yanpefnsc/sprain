@@ -1,3 +1,4 @@
+import logging
 from app.seguranca import require_role, resolver_tenant_autenticado
 from types import SimpleNamespace
 from app.services.infraestrutura_viaria import SELECT_PONTOS, avaliar_ponto
@@ -9,43 +10,11 @@ import asyncpg
 from datetime import datetime, timezone
 
 from app.database import get_connection
+from app.services.routing_engine import RoutingEngine
 
+logger = logging.getLogger("sprain.rotas")
 router = APIRouter(prefix="/api/v1/rotas", tags=["Logistica & Roteamento Resiliente"])
 
-SQL_VERTICE_PROXIMO = """
-    SELECT id 
-    FROM trechos_osm_vertices_pgr 
-    ORDER BY the_geom <-> ST_SetSRID(ST_Point($1, $2), 4326) 
-    LIMIT 1;
-"""
-
-SQL_ARESTAS_PADRAO = """
-    SELECT id, source, target, st_length(the_geom, true) as cost 
-    FROM trechos_osm
-"""
-
-SQL_ARESTAS_RESILIENTE = """
-    SELECT 
-        t.id, 
-        t.source, 
-        t.target, 
-        (st_length(t.the_geom, true) * (1.0 + (COALESCE(o.severidade, 0) * 10.0))) as cost 
-    FROM trechos_osm t
-    LEFT JOIN ocorrencias_alagamento o 
-        ON ST_DWithin(t.the_geom::geography, o.geom::geography, 30.0) 
-        AND o.status = 'ativa'
-"""
-
-def montar_query_rota(sql_arestas: str) -> str:
-    return f"""WITH caminho AS (
-        SELECT seq, edge, cost 
-        FROM pgr_dijkstra('{sql_arestas}', $1::bigint, $2::bigint, directed := false)
-    )
-    SELECT 
-        COALESCE(SUM(c.cost), 0.0) as distancia_metros,
-        ST_AsGeoJSON(ST_LineMerge(ST_Collect(t.the_geom))) as rota_geojson
-    FROM caminho c
-    JOIN trechos_osm t ON c.edge = t.id;"""
 
 class RotaRequest(BaseModel):
     origem_lat: float = Field(..., ge=-90.0, le=90.0)
@@ -53,17 +22,6 @@ class RotaRequest(BaseModel):
     destino_lat: float = Field(..., ge=-90.0, le=90.0)
     destino_lon: float = Field(..., ge=-180.0, le=180.0)
     id_veiculo: str | None = Field(None, max_length=64)
-
-async def executar_rota(conn: asyncpg.Connection, sql_query: str, v_inicio: int, v_fim: int):
-    row = await conn.fetchrow(sql_query, v_inicio, v_fim)
-    if not row or not row["rota_geojson"]:
-        return None
-    return {
-        "distancia_km": round(float(row["distancia_metros"]) / 1000.0, 2),
-        "geojson": row["rota_geojson"]
-    }
-
-from app.services.routing_engine import RoutingEngine
 
 @router.post("/calcular", dependencies=[Depends(require_role(["ADMIN", "OPERATOR", "VIEWER"]))])
 async def calcular_rota(dados: RotaRequest, conn: asyncpg.Connection = Depends(get_connection), tenant_id: str = Depends(resolver_tenant_autenticado)):
@@ -79,13 +37,19 @@ async def calcular_rota(dados: RotaRequest, conn: asyncpg.Connection = Depends(g
     try:
         from app.services.weather import WeatherService
         ws = WeatherService(conn)
-        vertice = await conn.fetchval(
-            "SELECT id FROM trechos_osm_vertices_pgr ORDER BY the_geom <-> ST_Transform(ST_SetSRID(ST_Point($1, $2), 4326), 31983) LIMIT 1",
-            dados.origem_lon, dados.origem_lat
-        )
         trecho_origem = await conn.fetchval(
-            "SELECT id_trecho FROM trechos_osm WHERE source = $1 OR target = $1 LIMIT 1",
-            vertice
+            """
+            SELECT t.id_trecho
+            FROM trechos_osm_vertices_pgr v
+            JOIN trechos_osm t ON (t.source = v.id OR t.target = v.id)
+            WHERE (t.tenant_malha IS NULL OR t.tenant_malha = $3)
+              AND (t.importacao_malha_id IS NULL OR EXISTS(
+                  SELECT 1 FROM malha_importacoes m WHERE m.id = t.importacao_malha_id AND m.ativo
+              ))
+            ORDER BY v.the_geom <-> ST_Transform(ST_SetSRID(ST_Point($1, $2), 4326), 31983)
+            LIMIT 1
+            """,
+            dados.origem_lon, dados.origem_lat, tenant_id
         )
         if trecho_origem:
             clima = await ws.obter_clima_trecho(trecho_origem)
@@ -103,6 +67,7 @@ async def calcular_rota(dados: RotaRequest, conn: asyncpg.Connection = Depends(g
                     "v1.1"
                 )
     except Exception:
+        logger.warning("Falha ao consultar clima observado em /rotas/calcular; aplicando simulacao de estresse.", exc_info=True)
         chuva_observada = None
 
     rain_resiliente = chuva_observada if chuva_observada is not None else 60.0
@@ -271,7 +236,7 @@ async def calcular_rota_intermunicipal(
                 if recente else "SEM_DADO_METEOROLOGICO"
             ),
             "precipitacao_mm_h": precipitacao_valor,
-            "fonte_coleta": s.get("fonte_coleta") if recente else None,
+            "fonte_coleta": s["fonte_coleta"] if recente else None,
             "coletado_em": coletado.isoformat() if recente else None,
             "idade_dado_min": round(idade_min, 1) if recente else None,
         })
@@ -356,7 +321,7 @@ async def calcular_rota_intermunicipal(
                 "origem_dados": principal["origem_dados"],
                 "grupo_cobranca": principal["grupo_cobranca"],
                 "cabines_cadastradas": len(itens),
-                "valido_ate": principal["valido_ate"].isoformat(),
+                "valido_ate": principal["valido_ate"].isoformat() if principal["valido_ate"] else None,
                 "tarifa": tarifa
             })
 
@@ -379,7 +344,7 @@ async def calcular_rota_intermunicipal(
                 }
             )
         except Exception:
-            pass
+            logger.warning("Falha ao disparar notificacao de alerta de corredor por webhook.", exc_info=True)
         decisao = {
             "recomendacao": "DESVIAR",
             "desvio": "CONTORNO_RODOVIAS_PARALELAS",

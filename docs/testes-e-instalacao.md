@@ -35,7 +35,7 @@ docker compose -f compose.e2e.yml down
 ```
 
 Em Linux sem bibliotecas de navegador: `npx playwright install --with-deps
-chromium`. Os testes usam `127.0.0.1:18002`, banco reservado `sprain_demo_e2e`,
+chromium`. Os testes usam `127.0.0.1:18002`, banco reservado `sprain_demo`,
 contas `@e2e.invalid` e backend real. O seed recusa qualquer outro banco/ambiente.
 Os assets MapLibre da mesma versão são locais; tiles/fontes externos são
 bloqueados, sem simular respostas da API. Assim os testes verificam os fluxos e

@@ -16,3 +16,7 @@ backup_*.sql
 *.log
 test-results/
 playwright-report/
+docs/
+docs_comerciais/
+*.md
+!README.md
