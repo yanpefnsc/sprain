@@ -106,6 +106,7 @@ npm run test:e2e
 ## Limitações Atuais
 
 - **Não homologado para produção:** conforme registrado em [`docs/runbook-operacao.md`](docs/runbook-operacao.md) e [`docs/diagnostico-pessoa2.md`](docs/diagnostico-pessoa2.md), pendências de aceite operacional (RPO/RTO, validação externa em máquina independente e rotação gerenciada de segredos) ainda precisam ser concluídas antes de uso produtivo.
+- **Testes de manifesto dependentes de relógio no CI:** 6 cenários em [`api/tests/test_importacao_manifesto_api.py`](api/tests/test_importacao_manifesto_api.py) utilizam datas fixas (`21/10/2026`) que expiram em relação ao relógio atual e fazem o workflow falhar até a revisão/aprovação do [PR #108](https://github.com/yanpefnsc/sprain/pull/108) (autoria de `Hyak00`).
 - **Dados de demonstração e cobertura geográfica parcial:** dados do CI e do modo demo são sintéticos ou referências históricas específicas; a malha urbana cobre principalmente a Zona Leste de São Paulo e o corredor regional cobre o eixo Araraquara ↔ São Paulo.
 - **Estimativas financeiras e meteorológicas:** custos de desvio dependem das premissas informadas e tarifas conferidas disponíveis; leituras climáticas em pontos de referência não substituem validação em campo das condições da pista.
 
