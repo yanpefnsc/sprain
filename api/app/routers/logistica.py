@@ -8,6 +8,7 @@ import logging
 import uuid
 import asyncpg
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import List, Dict, Any, Optional, Literal
 
 from app.services.rate_limiter import TenantRateLimiter
@@ -475,10 +476,11 @@ async def importar_operacoes_lote(lote: List[Dict[str, Any]], tenant_id: str = D
 
 @router.get("/operacoes/manifesto-modelo", summary="Download de modelo CSV para manifesto de viagens")
 async def obter_manifesto_modelo():
+    hoje_sp = datetime.now(ZoneInfo("America/Sao_Paulo")).strftime("%Y-%m-%d")
     modelo_csv = (
         "placa,data_saida,hora_saida,origem,destino,motorista,telefone_motorista,observacao\r\n"
-        "ABC1D23,2026-10-21,02:30,Ribeirão Preto,Campinas,João Silva,16999998888,Carga refrigerada\r\n"
-        "XYZ-9876,2026-10-21,03:15,Araraquara,São Paulo,Marcos Lima,16988887777,Entrega prioritária\r\n"
+        f"ABC1D23,{hoje_sp},02:30,Ribeirão Preto,Campinas,João Silva,16999998888,Carga refrigerada\r\n"
+        f"XYZ-9876,{hoje_sp},03:15,Araraquara,São Paulo,Marcos Lima,16988887777,Entrega prioritária\r\n"
     )
     return Response(
         content=modelo_csv.encode("utf-8-sig"),
