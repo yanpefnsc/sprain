@@ -1,11 +1,16 @@
+import math
 from typing import Dict, Any
+
 
 class RiskEngine:
     @staticmethod
     def calculate_segment_risk(ivi_score: float, rain_mm: float) -> Dict[str, Any]:
-        ivi = float(ivi_score or 0.0)
-        chuva_fator = min(1.0, rain_mm / 100.0)
-        dynamic_score = min(100.0, ivi * (0.6 + 0.6 * chuva_fator))
+        ivi = float(ivi_score if ivi_score is not None else 0.0)
+        rain = float(rain_mm if rain_mm is not None else 0.0)
+        if not math.isfinite(ivi) or not math.isfinite(rain):
+            raise ValueError("ivi_score and rain_mm must be finite numbers.")
+        chuva_fator = min(1.0, max(0.0, rain) / 100.0)
+        dynamic_score = min(100.0, max(0.0, ivi) * (0.6 + 0.6 * chuva_fator))
         
         if dynamic_score >= 80.0:
             level = "CRITICO"

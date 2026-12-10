@@ -23,9 +23,12 @@ class HydroEngine:
         return [dict(row) for row in rows]
 
     def convert_dbz_to_mmh(self, dbz: float) -> float:
-        if dbz < 15.0:
+        value = float(dbz)
+        if not math.isfinite(value):
+            raise ValueError("dbz must be a finite number.")
+        if value < 15.0:
             return 0.0
-        z_linear = math.pow(10, dbz / 10.0)
+        z_linear = math.pow(10, value / 10.0)
         r = math.pow(z_linear / self.a, 1.0 / self.b)
         return round(r, 2)
 

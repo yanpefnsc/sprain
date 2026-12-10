@@ -110,7 +110,17 @@ class TransacaoCtx:
 
 
 @pytest.fixture
-def conexao_memoria():
+def conexao_memoria(monkeypatch):
+    import app.services.manifesto_service as manifesto_service
+
+    parser_original = manifesto_service.parse_manifesto_csv
+
+    def _parser_com_relogio(*args, **kwargs):
+        if kwargs.get("referencia_agora") is None:
+            kwargs["referencia_agora"] = AGORA_TESTE
+        return parser_original(*args, **kwargs)
+
+    monkeypatch.setattr(manifesto_service, "parse_manifesto_csv", _parser_com_relogio)
     banco = BancoMemoriaManifesto()
 
     async def _get_conn():

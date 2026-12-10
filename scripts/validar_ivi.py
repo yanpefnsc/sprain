@@ -7,7 +7,7 @@ import pandas as pd
 from sqlalchemy import create_engine
 
 URL_BANCO = os.getenv("URL_BANCO", "postgresql+psycopg2://enchentes:enchentes@localhost:5432/enchentes")
-CSV_PADRAO = r"C:\Users\Win11\Desktop\importante\flood-fusion-sp\data\processed\cge_itaquera.csv"
+CSV_PADRAO = os.getenv("SPRAIN_CGE_CSV", "dados/cge_itaquera.csv")
 
 IGNORAR = {"rua", "avenida", "estrada", "travessa", "alameda", "praca", "viaduto", "rod", "est", "dos", "das"}
 
